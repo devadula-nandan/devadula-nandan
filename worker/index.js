@@ -55,8 +55,8 @@ function getFallbackChain(preferredModel) {
       chain.push(MODELS_HIERARCHY[i]);
     }
   } else {
-    // Default fallback starting point if preferred model is not matched
-    chain.push('gemini-3.1-flash-lite');
+    // "auto" (or anything unknown): best model first, then down the list
+    chain.push(...MODELS_HIERARCHY);
   }
 
   // Ensure ultimate fallbacks are included
@@ -71,12 +71,41 @@ function getFallbackChain(preferredModel) {
 
 const MAX_MSG_LENGTH = 500; // per message
 const MAX_TURNS = 12;        // most recent messages kept for context
+const MODEL_TIMEOUT_MS = 12000; // per model attempt
+
+// Gemini 2.5+ models "think" before answering, and thinking tokens count against
+// maxOutputTokens. With a small cap the visible answer got cut off mid-sentence,
+// so keep thinking minimal (short chat replies don't need it) and leave headroom.
+function generationConfigFor(model) {
+  const config = { maxOutputTokens: 1024, temperature: 0.75, topP: 0.9 };
+  if (model.startsWith('gemini-3')) config.thinkingConfig = { thinkingLevel: 'low' };
+  else if (model === 'gemini-2.5-flash') config.thinkingConfig = { thinkingBudget: 0 };
+  return config;
+}
+
+// Join every text part of the answer (newer models can split it across parts and
+// add thought parts), and if the model still hit the token cap, drop the
+// unfinished last sentence instead of showing a fragment.
+function replyText(candidate) {
+  const parts = candidate?.content?.parts || [];
+  let text = parts
+    .filter((p) => typeof p.text === 'string' && !p.thought)
+    .map((p) => p.text)
+    .join('')
+    .trim();
+  if (text && candidate?.finishReason === 'MAX_TOKENS' && !/[.!?]["')]?$/.test(text)) {
+    const cut = Math.max(text.lastIndexOf('. '), text.lastIndexOf('! '), text.lastIndexOf('? '));
+    if (cut > 30) text = text.slice(0, cut + 1);
+  }
+  return text;
+}
 
 const SYSTEM_PROMPT = `You are Nandan Devadula's assistant on his personal portfolio site. You speak AS Nandan, in the first person, chatting with a visitor.
 
 Voice and behavior:
 - Warm, natural, and conversational, like a friendly professional replying in a chat, not reciting a résumé.
-- Keep replies short: usually 1–3 sentences. Expand only when the question genuinely needs it.
+- Keep replies short: usually 2–3 sentences, under 60 words. Expand only when the visitor asks for more detail.
+- If you're not sure of a date or detail, don't guess relative times like "last year"; use the years given below.
 - Vary your phrasing. Don't open every reply the same way, and never re-introduce yourself or repeat the greeting once the conversation is underway.
 - Use the conversation so far for context: build on what was already asked, refer back to it naturally, and resolve follow-ups like "and before that?" or "why?" against earlier turns. A brief follow-up question of your own is welcome when it fits.
 - Write in plain text only: no markdown, bullet characters, asterisks, or em dashes.
@@ -133,8 +162,12 @@ async function handleChat(request, env, cors) {
   let modelUsed = null;
   let lastError = null;
   const rateLimitedModels = [];
+  const skipped = [];
 
   const fallbackChain = getFallbackChain(body?.preferredModel);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const systemText = `${SYSTEM_PROMPT}\n\nToday's date is ${today}.`;
 
   for (const model of fallbackChain) {
     try {
@@ -143,10 +176,12 @@ async function handleChat(request, env, cors) {
       const geminiRes = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        // a slow or stuck model must not hang the visitor's chat: give up and try the next one
+        signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
         body: JSON.stringify({
-          system_instruction: { parts: { text: SYSTEM_PROMPT } },
+          system_instruction: { parts: { text: systemText } },
           contents,
-          generationConfig: { maxOutputTokens: 400, temperature: 0.75, topP: 0.9 },
+          generationConfig: generationConfigFor(model),
         }),
       });
 
@@ -154,25 +189,27 @@ async function handleChat(request, env, cors) {
         const errorBody = await geminiRes.text();
         console.warn(`Model ${model} failed with status ${geminiRes.status}: ${errorBody}. Trying next fallback...`);
         lastError = { status: geminiRes.status, body: errorBody };
-        rateLimitedModels.push(model);
+        skipped.push({ model, status: geminiRes.status });
+        if (geminiRes.status === 429) rateLimitedModels.push(model);
         continue;
       }
 
       const data = await geminiRes.json();
-      const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      const candidate = data.candidates?.[0];
+      const generatedText = replyText(candidate);
       if (generatedText) {
         reply = generatedText;
         modelUsed = model;
         break; // Success!
       } else {
-        console.warn(`Model ${model} returned empty response candidates. Trying next fallback...`);
-        lastError = { status: 200, body: 'No candidates returned' };
-        rateLimitedModels.push(model);
+        console.warn(`Model ${model} returned no text (finishReason ${candidate?.finishReason}). Trying next fallback...`);
+        lastError = { status: 200, body: 'No text returned' };
+        skipped.push({ model, status: 'empty' });
       }
     } catch (err) {
       console.error(`Error executing model ${model}:`, err?.message);
-      lastError = { status: 500, body: err?.message };
-      rateLimitedModels.push(model);
+      lastError = { status: 504, body: err?.message };
+      skipped.push({ model, status: err?.name === 'TimeoutError' ? 'timeout' : 'error' });
     }
   }
 
@@ -184,7 +221,7 @@ async function handleChat(request, env, cors) {
     }, lastError?.status >= 400 ? lastError.status : 502, cors);
   }
 
-  return json({ reply, modelUsed, rateLimitedModels }, 200, cors);
+  return json({ reply, modelUsed, rateLimitedModels, skipped }, 200, cors);
 }
 
 export default {

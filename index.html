@@ -960,6 +960,122 @@
         background-repeat: no-repeat;
         background-position: right 8px center;
       }
+      .ai-tag {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 0 5px;
+        border: 1px solid var(--blue);
+        border-radius: 3px;
+        color: var(--blue);
+        font-size: 0.6rem;
+        line-height: 1.5;
+        vertical-align: 1px;
+      }
+      .chat-btn svg {
+        width: 15px;
+        height: 15px;
+        fill: currentColor;
+        display: block;
+      }
+      .chat-btn[aria-expanded="true"] {
+        color: var(--blue);
+      }
+      .chat-settings {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 20px;
+        padding: 8px 16px;
+        border-bottom: 1px solid var(--border);
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.68rem;
+        color: var(--ink-2);
+      }
+      .chat-settings[hidden] {
+        display: none;
+      }
+      .chat-settings label,
+      .chat-settings .chat-setting {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .chat-suggest {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 0 18px 14px;
+      }
+      .chat-suggest[hidden] {
+        display: none;
+      }
+      .chat-suggest button {
+        font: inherit;
+        font-size: 0.8rem;
+        color: var(--ink);
+        background: none;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 5px 12px;
+        cursor: pointer;
+        transition:
+          border-color 0.2s ease,
+          color 0.2s ease;
+      }
+      .chat-suggest button:hover,
+      .chat-suggest button:focus-visible {
+        border-color: var(--blue);
+        color: var(--blue);
+      }
+      .chat-suggest button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      /* "thinking" dots while waiting for a reply */
+      .msg.bot.thinking .dots {
+        display: inline-flex;
+        gap: 4px;
+        padding: 6px 0;
+      }
+      .msg.bot.thinking .dots i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--ink-2);
+        opacity: 0.35;
+        animation: dot 1.2s infinite ease-in-out;
+      }
+      .msg.bot.thinking .dots i:nth-child(2) {
+        animation-delay: 0.15s;
+      }
+      .msg.bot.thinking .dots i:nth-child(3) {
+        animation-delay: 0.3s;
+      }
+      @keyframes dot {
+        0%,
+        60%,
+        100% {
+          opacity: 0.35;
+          transform: none;
+        }
+        30% {
+          opacity: 1;
+          transform: translateY(-3px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .msg.bot.thinking .dots i {
+          animation: none;
+          opacity: 0.6;
+        }
+      }
+      .chat-form input:disabled,
+      .chat-form button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .chat-form button:disabled:hover {
+        background: none;
+      }
       .chat-model-select:hover {
         border-color: var(--blue);
         color: var(--ink);
@@ -1018,7 +1134,7 @@
         color: var(--ink-2);
       }
       .msg.bot::before {
-        content: "nandan.assistant ▸";
+        content: "nandan.ai ▸";
         display: block;
         font-family: "IBM Plex Mono", monospace;
         font-size: 0.68rem;
@@ -1661,33 +1777,25 @@
             <div class="chat">
               <div class="chat-top">
                 <span class="chat-title"
-                  ><span class="tilde">~/</span>assistant</span
+                  ><span class="tilde">~/</span>ask-nandan
+                  <span class="ai-tag" title="Answers are written by AI">AI</span></span
                 >
                 <span class="chat-status" id="chat-status">● connecting…</span>
                 <button
-                  class="chat-mode"
-                  id="chat-mode"
+                  class="chat-btn"
+                  id="chat-settings-btn"
                   type="button"
-                  title="Switch between the on-device model and the cloud model"
+                  aria-label="Chat settings"
+                  aria-expanded="false"
+                  aria-controls="chat-settings"
+                  title="Settings"
                 ></button>
-                <select
-                  class="chat-model-select"
-                  id="chat-model-select"
-                  title="Choose Cloud Model"
-                  aria-label="Cloud Model"
-                  style="display: inline-flex;"
-                >
-                  <option value="gemini-3.5-flash" selected>3.5 Flash</option>
-                  <option value="gemini-3.1-flash-lite">3.1 Flash-Lite</option>
-                  <option value="gemini-2.5-flash">2.5 Flash</option>
-                  <option value="gemini-2.5-flash-lite">2.5 Flash-Lite</option>
-                </select>
                 <button
                   class="chat-btn"
                   id="chat-reset"
                   type="button"
-                  aria-label="Reset conversation"
-                  title="Reset"
+                  aria-label="Start a new conversation"
+                  title="New conversation"
                 ></button>
                 <button
                   class="chat-btn"
@@ -1697,7 +1805,34 @@
                   title="Maximize"
                 ></button>
               </div>
+              <div class="chat-settings" id="chat-settings" hidden>
+                <span class="chat-setting"
+                  >engine
+                  <button
+                    class="chat-mode"
+                    id="chat-mode"
+                    type="button"
+                    title="Switch between the cloud model and an on-device model"
+                  ></button
+                ></span>
+                <label id="chat-model-field"
+                  >model
+                  <select class="chat-model-select" id="chat-model-select">
+                    <option value="auto" selected>auto (best available)</option>
+                    <option value="gemini-3.5-flash">Gemini 3.5 Flash</option>
+                    <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite</option>
+                    <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                    <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite</option>
+                  </select></label
+                >
+              </div>
               <div class="chat-log" id="chat-log" aria-live="polite"></div>
+              <div class="chat-suggest" id="chat-suggest" aria-label="Suggested questions">
+                <button type="button">What do you do at IBM?</button>
+                <button type="button">Tell me about Carbon MCP</button>
+                <button type="button">What's your tech stack?</button>
+                <button type="button">How can I reach you?</button>
+              </div>
               <form class="chat-form" id="chat-form">
                 <input
                   id="chat-input"
@@ -1783,6 +1918,10 @@
         // chip — on-device / WebLLM
         chip: svg(
           '<path d="M11,11V21H21V11Zm8,8H13V13h6Z"/><path d="M30,13V11H26V8a2,2,0,0,0-2-2H21V2H19V6H13V2H11V6H8A2,2,0,0,0,6,8v3H2v2H6v6H2v2H6v3a2,2,0,0,0,2,2h3v4h2V26h6v4h2V26h3a2,2,0,0,0,2-2V21h4V19H26V13ZM24,24H8V8H24Z"/>',
+        ),
+        // settings--adjust
+        settings: svg(
+          '<path d="M30,8h-4.1c-0.5-2.3-2.5-4-4.9-4s-4.4,1.7-4.9,4H2v2h14.1c0.5,2.3,2.5,4,4.9,4s4.4-1.7,4.9-4H30V8z M21,12c-1.7,0-3-1.3-3-3s1.3-3,3-3s3,1.3,3,3S22.7,12,21,12z"/><path d="M2,24h4.1c0.5,2.3,2.5,4,4.9,4s4.4-1.7,4.9-4H30v-2H15.9c-0.5-2.3-2.5-4-4.9-4s-4.4,1.7-4.9,4H2V24z M11,20c1.7,0,3,1.3,3,3s-1.3,3-3,3s-3-1.3-3-3S9.3,20,11,20z"/>',
         ),
         cloud: svg(
           '<path d="M16,7h0a7.66,7.66,0,0,1,1.51.15,8,8,0,0,1,6.35,6.34l.26,1.35,1.35.24a5.5,5.5,0,0,1-1,10.92H7.5a5.5,5.5,0,0,1-1-10.92l1.34-.24.26-1.35A8,8,0,0,1,16,7m0-2a10,10,0,0,0-9.83,8.12A7.5,7.5,0,0,0,7.49,28h17a7.5,7.5,0,0,0,1.32-14.88,10,10,0,0,0-7.94-7.94A10.27,10.27,0,0,0,16,5Z"/>',
@@ -1901,6 +2040,7 @@
       }
       function typeInto(el, text) {
         finishTyping();
+        el.classList.remove("thinking");
         if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
           el.textContent = text;
           chatLog.scrollTop = chatLog.scrollHeight;
@@ -1925,7 +2065,7 @@
       /* greeting types itself the first time the chat scrolls into view */
       const chatEl = document.querySelector(".chat");
       const GREETING =
-        "Hi! I'm Nandan's virtual assistant. Ask me about my work on IBM Carbon, my experience, my tech stack, or how to reach me.";
+        "Hi, I'm an AI version of Nandan. Ask me about my work at IBM, my experience, or how to reach me. I can get things wrong, so check anything important with the real me.";
       const greetIO = new IntersectionObserver(
         (entries) => {
           if (entries.some((e) => e.isIntersecting)) {
@@ -1998,7 +2138,7 @@ Facts about you:
       const modeBtn = document.getElementById("chat-mode");
       const modelSelect = document.getElementById("chat-model-select");
       let mode = "cloud"; // default — server-side Gemini
-      let preferredCloudModel = "gemini-3.5-flash"; // default preferred cloud model
+      let preferredCloudModel = "auto"; // worker tries the best model first and falls back
       let localSupported = false;
       let engineReady = false;
       let enginePromise = null;
@@ -2043,12 +2183,13 @@ Facts about you:
           "aria-label",
           `Answering engine: ${mode}. Click to switch.`,
         );
+        const modelField = document.getElementById("chat-model-field");
         if (mode === "local") {
-          setStatus(engineReady ? "on-device" : "on-device", engineReady);
-          modelSelect.style.display = "none";
+          setStatus("on-device", engineReady);
+          modelField.hidden = true;
         } else {
           runHealthCheck();
-          modelSelect.style.display = "inline-flex";
+          modelField.hidden = false;
         }
       }
 
@@ -2086,6 +2227,7 @@ Facts about you:
           const res = await fetch(API_BASE + "/api/chat", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(60000), // never leave the visitor waiting forever
             body: JSON.stringify({
               messages: history.slice(-MAX_HISTORY),
               message: history[history.length - 1].content,
@@ -2093,32 +2235,23 @@ Facts about you:
             }),
           });
           const data = await res.json().catch(() => ({}));
-          if (res.ok && data.reply) {
-            history.push({ role: "assistant", content: data.reply });
-            typeInto(pending, strip(data.reply));
-
-            if (data.modelUsed && data.modelUsed !== preferredCloudModel) {
-              preferredCloudModel = data.modelUsed;
-              modelSelect.value = preferredCloudModel;
-            }
-
-            if (Array.isArray(data.rateLimitedModels)) {
-              data.rateLimitedModels.forEach((modelId) => {
-                const option = modelSelect.querySelector(`option[value="${modelId}"]`);
-                if (option) {
-                  option.disabled = true;
-                }
-              });
-            }
+          const reply = res.ok && data.reply ? tidyReply(data.reply) : "";
+          if (reply) {
+            history.push({ role: "assistant", content: reply });
+            typeInto(pending, reply);
+            if (data.modelUsed)
+              pending.title = "Answered by " + getFriendlyModelName(data.modelUsed);
           } else {
             history.pop();
             typeInto(pending, "Sorry, I couldn't come up with a response to that.");
           }
-        } catch {
+        } catch (err) {
           history.pop();
           typeInto(
             pending,
-            "I seem to be offline. Email me directly at devadula.nandan@gmail.com.",
+            err?.name === "TimeoutError"
+              ? "That took too long, sorry. Please try again, or email me at devadula.nandan@gmail.com."
+              : "I seem to be offline. Email me directly at devadula.nandan@gmail.com.",
           );
         }
       }
@@ -2126,13 +2259,14 @@ Facts about you:
       /* local path — stream tokens straight from the in-browser model */
       async function respondLocal(pending) {
         loadingBubble = pending;
+        pending.classList.remove("thinking");
         pending.textContent = "Preparing the on-device model…";
         try {
           const engine = await ensureEngine();
           engineReady = true;
           loadingBubble = null;
           finishTyping();
-          pending.classList.remove("typing");
+          pending.classList.remove("typing", "thinking");
           pending.textContent = "";
           const messages = [
             { role: "system", content: LOCAL_SYSTEM },
@@ -2166,30 +2300,69 @@ Facts about you:
         } catch (err) {
           loadingBubble = null;
           history.pop();
+          pending.classList.remove("thinking");
           pending.textContent =
-            "The on-device model couldn't load here. Switch to cloud with the toggle above.";
+            "The on-device model couldn't load here. Switch the engine back to cloud in settings.";
           setStatus("on-device", false);
         }
       }
 
-      document
-        .getElementById("chat-form")
-        .addEventListener("submit", async (e) => {
-          e.preventDefault();
-          const message = chatInput.value.trim();
-          if (!message || busy) return;
-          busy = true;
-          addMsg("you", message);
-          chatInput.value = "";
-          history.push({ role: "user", content: message });
-          const pending = addMsg("bot", "…");
-          try {
-            if (mode === "local") await respondLocal(pending);
-            else await respondCloud(pending);
-          } finally {
-            busy = false;
-          }
-        });
+      const chatForm = document.getElementById("chat-form");
+      const sendBtn = chatForm.querySelector('button[type="submit"]');
+      const suggest = document.getElementById("chat-suggest");
+      const suggestBtns = suggest.querySelectorAll("button");
+
+      /* lock the input while a reply is on its way, so it's clear the chat is working */
+      function setBusy(on) {
+        busy = on;
+        chatInput.disabled = on;
+        sendBtn.disabled = on;
+        suggestBtns.forEach((b) => (b.disabled = on));
+        if (!on) chatInput.focus({ preventScroll: true });
+      }
+
+      function addThinking() {
+        const el = addMsg("bot", "");
+        el.classList.add("thinking");
+        el.innerHTML = '<span class="dots" aria-label="Thinking"><i></i><i></i><i></i></span>';
+        chatLog.scrollTop = chatLog.scrollHeight;
+        return el;
+      }
+
+      async function ask(message) {
+        message = message.trim();
+        if (!message || busy) return;
+        suggest.hidden = true; // starters only help on an empty conversation
+        setBusy(true);
+        addMsg("you", message);
+        chatInput.value = "";
+        history.push({ role: "user", content: message });
+        const pending = addThinking();
+        try {
+          if (mode === "local") await respondLocal(pending);
+          else await respondCloud(pending);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      chatForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        ask(chatInput.value);
+      });
+      suggestBtns.forEach((b) =>
+        b.addEventListener("click", () => ask(b.textContent)),
+      );
+
+      /* settings: engine + model live behind one button to keep the header simple */
+      const settingsBtn = document.getElementById("chat-settings-btn");
+      const settingsPanel = document.getElementById("chat-settings");
+      settingsBtn.innerHTML = ICONS.settings;
+      settingsBtn.addEventListener("click", () => {
+        const open = settingsPanel.hidden;
+        settingsPanel.hidden = !open;
+        settingsBtn.setAttribute("aria-expanded", String(open));
+      });
 
       /* reset — clear the log and context, keep the loaded model, re-type the greeting */
       const resetBtn = document.getElementById("chat-reset");
@@ -2199,6 +2372,7 @@ Facts about you:
         finishTyping();
         history.length = 0;
         chatLog.textContent = "";
+        suggest.hidden = false;
         typeInto(addMsg("bot", ""), GREETING);
       });
 
