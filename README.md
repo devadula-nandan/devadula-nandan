@@ -1,6 +1,6 @@
 # Hi 👋, I'm Nandan Devadula
 
-Frontend developer on IBM's Carbon Design System team, India.  
+Software developer (frontend) on IBM's open-source Carbon Design System team, India.  
 I build accessible web components for `Carbon`, `Carbon for IBM Products` and `Carbon for AI`.
 
 <p>
